@@ -1,0 +1,92 @@
+name: iskolar-ai
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: iskolar-postgres
+    restart: unless-stopped
+    ports:
+      - "5432:5432"
+    environment:
+      POSTGRES_USER: iskolar
+      POSTGRES_PASSWORD: iskolar_dev_password
+      POSTGRES_DB: iskolar
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U iskolar"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - iskolar-network
+
+  redis:
+    image: redis:7-alpine
+    container_name: iskolar-redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    command: redis-server --appendonly yes --maxmemory 256mb --maxmemory-policy allkeys-lru
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - iskolar-network
+
+  minio:
+    image: minio/minio:latest
+    container_name: iskolar-minio
+    restart: unless-stopped
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    environment:
+      MINIO_ROOT_USER: iskolar_minio
+      MINIO_ROOT_PASSWORD: iskolar_minio_secret
+    command: server /data --console-address ":9001"
+    volumes:
+      - minio_data:/data
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - iskolar-network
+
+  ai-orchestrator:
+    build:
+      context: ./apps/ai-orchestrator
+      dockerfile: Dockerfile
+    container_name: iskolar-ai-orchestrator
+    restart: unless-stopped
+    ports:
+      - "8001:8001"
+    environment:
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      DATABASE_URL: postgresql://iskolar:iskolar_dev_password@postgres:5432/iskolar
+      REDIS_URL: redis://redis:6379
+      S3_ENDPOINT: http://minio:9000
+      S3_ACCESS_KEY: iskolar_minio
+      S3_SECRET_KEY: iskolar_minio_secret
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - iskolar-network
+
+volumes:
+  postgres_data:
+  redis_data:
+  minio_data:
+
+networks:
+  iskolar-network:
+    driver: bridge

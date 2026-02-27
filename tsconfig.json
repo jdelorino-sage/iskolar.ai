@@ -1,0 +1,11 @@
+{
+  "compilerOptions": {},
+  "references": [
+    { "path": "apps/web" },
+    { "path": "apps/api" },
+    { "path": "apps/ws-server" },
+    { "path": "packages/shared" },
+    { "path": "packages/db" },
+    { "path": "packages/config" }
+  ]
+}
